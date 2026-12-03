@@ -213,7 +213,7 @@ export default function UploadModal({ isOpen, onClose, onContractIngested }) {
             </span>
             <div>
               <h2 id="ingest-modal-title" className="ingest-modal-title">
-                {ingestedResult ? 'Document Ingestion Complete' : 'Ingest Contract Document'}
+                {ingestedResult ? 'Document Ingestion Complete' : 'Upload New Contract'}
               </h2>
               <p className="ingest-modal-subtitle">
                 {ingestedResult
@@ -468,7 +468,7 @@ export default function UploadModal({ isOpen, onClose, onContractIngested }) {
                 className="btn-modal-primary"
                 disabled={!file || isUploading}
               >
-                {isUploading ? 'Ingesting...' : 'Ingest Contract'}
+                {isUploading ? 'Ingesting...' : 'Upload Contract'}
               </button>
             </div>
           </form>
