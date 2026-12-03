@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react'
 import AuditView from '../components/AuditView'
 import ChatView from '../components/ChatView'
 import AmendView from '../components/AmendView'
+import HistoryView from '../components/HistoryView'
 import './ContractViewerPage.css'
 
 const TABS = [
@@ -593,19 +594,14 @@ export default function ContractViewerPage({ contractId, initialTab = 'read', on
         </div>
       )}
 
-      {/* Tab: History (Step 8 Shell) */}
+      {/* Tab: History (Step 8 Version History & Rollback) */}
       {activeTab === 'history' && (
-        <div className="tab-placeholder screen-only-tab">
-          <div className="placeholder-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-          </div>
-          <h2 className="placeholder-title">Version History & Rollback</h2>
-          <p className="placeholder-desc">
-            Git-style commit tree, clause-level diff inspection, and 1-click rollback snapshots. Ready for Step 8.
-          </p>
+        <div className="screen-only-tab">
+          <HistoryView
+            contract={contract}
+            onContractUpdate={(updated) => setContract(updated)}
+            onNavigateToTab={(tab) => handleTabChange(tab)}
+          />
         </div>
       )}
       {/* Floating Back to Top Button */}

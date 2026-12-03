@@ -176,6 +176,9 @@ class VersionDiffRecord(BaseModel):
     section_title: str
     before_text: str
     after_text: str
+    diff_html: Optional[str] = ""
+    before_html: Optional[str] = ""
+    after_html: Optional[str] = ""
     rationale: str
 
 class VersionHistoryItem(BaseModel):
@@ -190,6 +193,6 @@ class VersionHistoryItem(BaseModel):
     diffs: List[VersionDiffRecord] = []
 
 class RollbackRequest(BaseModel):
-    target_version_id: str
+    target_version_id: Optional[str] = None
     author_name: Optional[str] = "Legal Counsel"
     reason: Optional[str] = "Rollback to previous approved state"

@@ -490,54 +490,103 @@ async def upload_contract(
     contract_type: str = Form("Commercial Contract")
 ):
     """Ingests a new contract file (PDF, Word, TXT, MD) and registers it in the database with v1.0."""
+    # 1. Validate file extension
+    suffix = Path(file.filename or "").suffix.lower()
+    allowed_extensions = {".docx", ".pdf", ".txt", ".md"}
+    if suffix not in allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format '{suffix}'. Please upload a Word (.docx), PDF (.pdf), or Plaintext (.txt, .md) file."
+        )
+
+    # 2. Read and validate file content
     temp_dir = Path("backend/data/uploads")
     temp_dir.mkdir(parents=True, exist_ok=True)
     
-    file_path = temp_dir / file.filename
+    content = await file.read()
+    if not content or len(content) == 0:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(content) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds the 30MB limit.")
+
+    safe_filename = f"{uuid.uuid4().hex[:8]}_{Path(file.filename).name}"
+    file_path = temp_dir / safe_filename
     with open(file_path, "wb") as f:
-        content = await file.read()
         f.write(content)
 
+    # 3. Extract text from uploaded document
     try:
         extracted_text = extract_text_from_file(file_path)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse uploaded document: {str(e)}")
 
-    contract_id = f"cnt_{uuid.uuid4().hex[:8]}"
-    doc_title = title or file.filename.rsplit(".", 1)[0].replace("_", " ")
-    doc_counterparty = counterparty or "Pending Review"
+    if not extracted_text or not extracted_text.strip():
+        raise HTTPException(status_code=400, detail="Could not extract readable text from the uploaded document.")
+
+    # 4. Form smart contract_id with category prefix
+    type_lower = (contract_type or "").lower()
+    if "sow" in type_lower or "statement of work" in type_lower:
+        prefix = "sow"
+    elif "msa" in type_lower or "master services" in type_lower:
+        prefix = "msa"
+    elif "saas" in type_lower or "subscription" in type_lower:
+        prefix = "saas"
+    elif "nda" in type_lower or "non-disclosure" in type_lower:
+        prefix = "nda"
+    elif "dpa" in type_lower or "privacy" in type_lower or "data protection" in type_lower:
+        prefix = "dpa"
+    elif "sec" in type_lower:
+        prefix = "sec"
+    else:
+        prefix = "cnt"
+
+    stem_raw = Path(file.filename).stem if file.filename else "contract"
+    doc_title = (title or stem_raw.replace("_", " ").replace("-", " ")).strip()
+    doc_counterparty = (counterparty or "Pending Review").strip()
+
+    clean_slug = re.sub(r"[^a-zA-Z0-9]+", "_", (title or stem_raw).lower()).strip("_")
+    clean_slug = clean_slug[:24].rstrip("_")
+    random_suffix = uuid.uuid4().hex[:6]
+    contract_id = f"{prefix}_{clean_slug}_{random_suffix}" if clean_slug else f"{prefix}_{random_suffix}"
 
     metadata = {
         "title": doc_title,
         "counterparty": doc_counterparty,
         "contract_type": contract_type,
-        "uploaded_filename": file.filename
+        "uploaded_filename": file.filename,
+        "file_size_bytes": len(content)
     }
 
+    # 5. Insert contract and baseline v1.0 version into SQLite
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-        INSERT INTO contracts (id, title, counterparty, contract_type, current_version, status, metadata_json)
-        VALUES (?, ?, ?, ?, 'v1.0', 'Pending Review', ?)
+        INSERT INTO contracts (id, title, counterparty, contract_type, current_version, status, checklist_score, checklist_json, risk_flags_json, metadata_json)
+        VALUES (?, ?, ?, ?, 'v1.0', 'Pending Review', 'Pending Analysis', '[]', '[]', ?)
         """, (contract_id, doc_title, doc_counterparty, contract_type, json.dumps(metadata)))
 
         version_id = f"ver_init_{contract_id[:8]}_{uuid.uuid4().hex[:6]}"
         cursor.execute("""
         INSERT INTO contract_versions (version_id, contract_id, version_tag, author_name, commit_message, full_content, changelog_summary)
-        VALUES (?, ?, 'v1.0', 'Uploader / Legal Intake', 'Initial contract ingestion', ?, 'Uploaded baseline document.')
+        VALUES (?, ?, 'v1.0', 'Legal Intake / Uploader', 'Initial baseline contract ingestion', ?, 'Initial upload and registration of baseline v1.0 document.')
         """, (version_id, contract_id, extracted_text))
         
         conn.commit()
 
-    # Automatically index newly uploaded contract into ChromaDB
+    # 6. Automatically index newly uploaded contract into ChromaDB vector database
     chunk_count = index_contract(contract_id, doc_title, extracted_text)
 
     return {
         "contract_id": contract_id,
         "title": doc_title,
+        "counterparty": doc_counterparty,
+        "contract_type": contract_type,
         "version": "v1.0",
+        "status": "Pending Review",
+        "checklist_score": "Pending Analysis",
         "chunks_indexed": chunk_count,
-        "status": "Ingested",
+        "filename": file.filename,
+        "file_size_bytes": len(content),
         "message": "Contract uploaded, registered with v1.0, and indexed into ChromaDB."
     }
 
@@ -632,6 +681,9 @@ def get_version_history(contract_id: str):
                     section_title=d["section_title"],
                     before_text=d["before_text"],
                     after_text=d["after_text"],
+                    diff_html=d.get("diff_html", ""),
+                    before_html=d.get("before_html", ""),
+                    after_html=d.get("after_html", ""),
                     rationale=d["rationale"]
                 )
                 for d in v.get("diffs", [])
@@ -654,16 +706,18 @@ def get_version_history(contract_id: str):
         raise HTTPException(status_code=404, detail=str(e))
 
 @router.post("/{contract_id}/rollback/{target_version_id}", response_model=CommitResponse)
-def rollback_version(contract_id: str, target_version_id: str, request: RollbackRequest):
+def rollback_version(contract_id: str, target_version_id: str, request: Optional[RollbackRequest] = None):
     """
     Rolls back contract to a prior historical version state, creating a new auditable commit tag.
     """
+    author = request.author_name if request and request.author_name else "Legal Counsel"
+    reason = request.reason if request and request.reason else "Rollback to previous approved state"
     try:
         res = rollback_contract_version(
             contract_id=contract_id,
             target_version_id=target_version_id,
-            author_name=request.author_name or "Legal Counsel",
-            reason=request.reason or "Rollback to previous approved state"
+            author_name=author,
+            reason=reason
         )
         return CommitResponse(**res)
     except Exception as e:

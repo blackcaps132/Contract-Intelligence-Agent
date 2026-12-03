@@ -4,7 +4,11 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from app.database import get_db
-from app.services.amendment_service import get_next_version_tag, compute_word_diff_html
+from app.services.amendment_service import (
+    get_next_version_tag,
+    compute_word_diff_html,
+    compute_sentence_and_split_diff_html
+)
 from app.services.vector_service import index_contract
 
 def commit_contract_version(
@@ -156,7 +160,18 @@ def get_contract_version_history(contract_id: str) -> List[Dict[str, Any]]:
             WHERE version_id = ?
             """, (v["version_id"],))
             diff_rows = cursor.fetchall()
-            v_dict["diffs"] = [dict(d) for d in diff_rows]
+            computed_diffs = []
+            for d in diff_rows:
+                d_dict = dict(d)
+                diff_html, before_html, after_html = compute_sentence_and_split_diff_html(
+                    d_dict.get("before_text", ""),
+                    d_dict.get("after_text", "")
+                )
+                d_dict["diff_html"] = diff_html
+                d_dict["before_html"] = before_html
+                d_dict["after_html"] = after_html
+                computed_diffs.append(d_dict)
+            v_dict["diffs"] = computed_diffs
             
             history.append(v_dict)
 

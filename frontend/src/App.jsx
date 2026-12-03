@@ -3,6 +3,7 @@ import Header from './components/Header'
 import HomePage from './pages/HomePage'
 import ContractsPage from './pages/ContractsPage'
 import ContractViewerPage from './pages/ContractViewerPage'
+import UploadModal from './components/UploadModal'
 
 function parseRouteState() {
   const hash = window.location.hash.replace('#', '').trim()
@@ -25,6 +26,8 @@ function parseRouteState() {
 
 export default function App() {
   const [routeState, setRouteState] = useState(parseRouteState)
+  const [showIngestModal, setShowIngestModal] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     const handlePopState = () => {
@@ -51,8 +54,19 @@ export default function App() {
   }
 
   const handleOpenIngest = () => {
-    // Ingest modal opens in Step 9 per roadmap
-    console.info('[Ingest] Ingest modal triggered')
+    setShowIngestModal(true)
+  }
+
+  const handleCloseIngest = () => {
+    setShowIngestModal(false)
+    // Increment refresh key so contract lists reflect any recent uploads
+    setRefreshKey((k) => k + 1)
+  }
+
+  const handleContractIngested = (contractId) => {
+    setShowIngestModal(false)
+    setRefreshKey((k) => k + 1)
+    navigateToContract(contractId, 'read')
   }
 
   // Determine active header navigation link
@@ -71,6 +85,7 @@ export default function App() {
 
       {routeState.route === 'home' && (
         <HomePage
+          key={refreshKey}
           onNavigate={navigateTo}
           onSelectContract={(id) => navigateToContract(id, 'read')}
         />
@@ -78,6 +93,7 @@ export default function App() {
 
       {routeState.route === 'contracts' && (
         <ContractsPage
+          key={refreshKey}
           onSelectContract={(id, tab) => navigateToContract(id, tab || 'read')}
         />
       )}
@@ -89,6 +105,12 @@ export default function App() {
           onBack={() => navigateTo('contracts')}
         />
       )}
+
+      <UploadModal
+        isOpen={showIngestModal}
+        onClose={handleCloseIngest}
+        onContractIngested={handleContractIngested}
+      />
     </div>
   )
 }
