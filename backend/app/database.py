@@ -24,6 +24,7 @@ def get_pool() -> ConnectionPool:
             max_size=10,
             kwargs={"row_factory": dict_row},
             configure=_configure_connection,
+            check=ConnectionPool.check_connection,
         )
     return _pool
 
@@ -42,7 +43,8 @@ def get_db():
             yield conn
             conn.commit()
         except Exception:
-            conn.rollback()
+            if not conn.closed:
+                conn.rollback()
             raise
 
 
@@ -125,6 +127,29 @@ def init_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_version_diffs_version_id ON version_diffs (version_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_sessions_contract_id ON chat_sessions (contract_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_messages_session_id ON chat_messages (session_id);")
+
+        # 6. Clause vector embeddings table (pgvector)
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS contract_clause_embeddings (
+            id TEXT PRIMARY KEY,
+            contract_id TEXT NOT NULL REFERENCES contracts (id) ON DELETE CASCADE,
+            contract_title TEXT NOT NULL,
+            section_title TEXT NOT NULL,
+            chunk_index INTEGER NOT NULL,
+            content TEXT NOT NULL,
+            embedding vector(384) NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        """)
+        conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_clause_embeddings_hnsw
+            ON contract_clause_embeddings
+            USING hnsw (embedding vector_cosine_ops);
+        """)
+        conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_clause_embeddings_contract_id
+            ON contract_clause_embeddings (contract_id);
+        """)
 
 
 if __name__ == "__main__":

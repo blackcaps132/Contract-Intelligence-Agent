@@ -21,12 +21,6 @@ DEFAULT_TEMPERATURE = float(os.getenv("DEFAULT_TEMPERATURE", "0.1"))
 
 # Vector DB & Embeddings
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "models/text-embedding-004")
-CHROMA_DIR = BASE_DIR / "data" / "chroma_db"
-CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-
-# SQLite Database
-DB_PATH = BASE_DIR / "data" / "contracts.db"
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 # Supabase Configuration (Postgres + pgvector + Storage)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()

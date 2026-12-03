@@ -43,7 +43,10 @@ from app.services.version_service import (
     get_contract_version_history,
     rollback_contract_version
 )
+import os
+import tempfile
 from app.services.export_service import generate_contract_docx
+from app.services.storage_service import upload_contract_file
 
 router = APIRouter(prefix="/api/contracts", tags=["Contracts"])
 
@@ -500,9 +503,6 @@ async def upload_contract(
         )
 
     # 2. Read and validate file content
-    temp_dir = Path("backend/data/uploads")
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    
     content = await file.read()
     if not content or len(content) == 0:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
@@ -510,15 +510,19 @@ async def upload_contract(
         raise HTTPException(status_code=400, detail="File size exceeds the 30MB limit.")
 
     safe_filename = f"{uuid.uuid4().hex[:8]}_{Path(file.filename).name}"
-    file_path = temp_dir / safe_filename
-    with open(file_path, "wb") as f:
-        f.write(content)
 
-    # 3. Extract text from uploaded document
+    # 3. Extract text using a short-lived temp file (stateless on disk)
+    tmp_path = None
     try:
-        extracted_text = extract_text_from_file(file_path)
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp.write(content)
+            tmp_path = tmp.name
+        extracted_text = extract_text_from_file(Path(tmp_path))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse uploaded document: {str(e)}")
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
     if not extracted_text or not extracted_text.strip():
         raise HTTPException(status_code=400, detail="Could not extract readable text from the uploaded document.")
@@ -549,12 +553,21 @@ async def upload_contract(
     random_suffix = uuid.uuid4().hex[:6]
     contract_id = f"{prefix}_{clean_slug}_{random_suffix}" if clean_slug else f"{prefix}_{random_suffix}"
 
+    # 4b. Upload original file to Supabase Storage
+    storage_path = f"{contract_id}/{safe_filename}"
+    upload_contract_file(
+        storage_path,
+        content,
+        content_type=file.content_type or "application/octet-stream",
+    )
+
     metadata = {
         "title": doc_title,
         "counterparty": doc_counterparty,
         "contract_type": contract_type,
         "uploaded_filename": file.filename,
-        "file_size_bytes": len(content)
+        "file_size_bytes": len(content),
+        "storage_path": storage_path,
     }
 
     # 5. Insert contract and baseline v1.0 version into SQLite
@@ -587,7 +600,7 @@ async def upload_contract(
         "chunks_indexed": chunk_count,
         "filename": file.filename,
         "file_size_bytes": len(content),
-        "message": "Contract uploaded, registered with v1.0, and indexed into ChromaDB."
+        "message": "Contract uploaded, stored in Supabase, registered with v1.0, and indexed into pgvector."
     }
 
 # --- Phase 4: Module 3 Smart Modifications & Git-Style Versioning Endpoints ---

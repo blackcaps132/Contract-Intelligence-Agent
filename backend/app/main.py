@@ -40,7 +40,7 @@ def health_check():
         "status": "online",
         "agent": "Contract Intelligence & Versioning Agent",
         "version": "1.0.0",
-        "framework": "LangGraph + FastAPI + SQLite + ChromaDB"
+        "framework": "LangGraph + FastAPI + Supabase (Postgres + pgvector + Storage)"
     }
 
 # Mount built frontend SPA static files if available

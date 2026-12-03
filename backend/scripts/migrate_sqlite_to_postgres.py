@@ -6,8 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.config import DB_PATH
 from app.database import get_db, init_db
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "contracts.db"
 
 TABLES_IN_ORDER = [
     (
