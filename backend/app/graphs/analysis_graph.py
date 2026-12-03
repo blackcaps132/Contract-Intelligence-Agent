@@ -416,13 +416,13 @@ def persist_analysis_node(state: AnalysisGraphState) -> Dict[str, Any]:
         cursor = conn.cursor()
         cursor.execute("""
         UPDATE contracts 
-        SET checklist_score = ?,
-            checklist_json = ?,
-            risk_flags_json = ?,
-            metadata_json = ?,
-            status = ?,
+        SET checklist_score = %s,
+            checklist_json = %s,
+            risk_flags_json = %s,
+            metadata_json = %s,
+            status = %s,
             updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
+        WHERE id = %s
         """, (checklist_score, checklist_json, risk_flags_json, metadata_json, new_status, contract_id))
         conn.commit()
 

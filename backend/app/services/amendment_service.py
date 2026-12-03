@@ -167,7 +167,7 @@ def propose_contract_amendment(contract_id: str, instruction: str) -> Dict[str, 
         SELECT c.id, c.title, c.current_version, v.full_content
         FROM contracts c
         JOIN contract_versions v ON c.id = v.contract_id AND c.current_version = v.version_tag
-        WHERE c.id = ?
+        WHERE c.id = %s
         """, (contract_id,))
         row = cursor.fetchone()
         

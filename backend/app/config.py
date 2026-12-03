@@ -28,6 +28,12 @@ CHROMA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = BASE_DIR / "data" / "contracts.db"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+# Supabase Configuration (Postgres + pgvector + Storage)
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+SUPABASE_DB_URL = os.getenv("SUPABASE_DB_URL", "").strip()
+SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "contract-uploads").strip()
+
 # Server Configuration
 API_HOST = os.getenv("API_HOST", "127.0.0.1")
 API_PORT = int(os.getenv("API_PORT", "8000"))

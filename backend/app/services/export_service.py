@@ -26,7 +26,7 @@ def generate_contract_docx(contract_id: str, version_tag: str = None) -> io.Byte
         cursor = conn.cursor()
         
         # 1. Fetch contract metadata
-        cursor.execute("SELECT * FROM contracts WHERE id = ?", (contract_id,))
+        cursor.execute("SELECT * FROM contracts WHERE id = %s", (contract_id,))
         contract = cursor.fetchone()
         if not contract:
             raise ValueError(f"Contract {contract_id} not found.")
@@ -36,7 +36,7 @@ def generate_contract_docx(contract_id: str, version_tag: str = None) -> io.Byte
         # 2. Fetch specific version content
         cursor.execute("""
         SELECT * FROM contract_versions
-        WHERE contract_id = ? AND version_tag = ?
+        WHERE contract_id = %s AND version_tag = %s
         """, (contract_id, target_version))
         ver_row = cursor.fetchone()
         
@@ -44,7 +44,7 @@ def generate_contract_docx(contract_id: str, version_tag: str = None) -> io.Byte
             # Fallback to current if requested tag not found
             cursor.execute("""
             SELECT * FROM contract_versions
-            WHERE contract_id = ?
+            WHERE contract_id = %s
             ORDER BY created_at DESC LIMIT 1
             """, (contract_id,))
             ver_row = cursor.fetchone()
@@ -72,7 +72,7 @@ def generate_contract_docx(contract_id: str, version_tag: str = None) -> io.Byte
     # Subtitle / Version tag
     sub_p = doc.add_paragraph()
     sub_p.paragraph_format.space_after = Pt(16)
-    sub_run = sub_p.add_run(f"Version: {ver_row['version_tag']} | Status: {contract['status']} | Last Modified: {ver_row['created_at'][:10]}")
+    sub_run = sub_p.add_run(f"Version: {ver_row['version_tag']} | Status: {contract['status']} | Last Modified: {str(ver_row['created_at'])[:10]}")
     sub_run.font.name = "Arial"
     sub_run.font.size = Pt(10)
     sub_run.font.italic = True

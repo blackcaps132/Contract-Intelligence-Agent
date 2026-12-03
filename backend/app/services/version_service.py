@@ -33,7 +33,7 @@ def commit_contract_version(
         cursor = conn.cursor()
         
         # 1. Fetch current contract details
-        cursor.execute("SELECT id, title, current_version FROM contracts WHERE id = ?", (contract_id,))
+        cursor.execute("SELECT id, title, current_version FROM contracts WHERE id = %s", (contract_id,))
         contract = cursor.fetchone()
         if not contract:
             raise ValueError(f"Contract {contract_id} not found.")
@@ -47,7 +47,7 @@ def commit_contract_version(
         cursor.execute("""
         INSERT INTO contract_versions (
             version_id, contract_id, version_tag, author_name, commit_message, full_content, changelog_summary, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """, (
             version_id,
             contract_id,
@@ -65,7 +65,7 @@ def commit_contract_version(
             cursor.execute("""
             INSERT INTO version_diffs (
                 id, version_id, section_number, section_title, before_text, after_text, rationale
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
             """, (
                 diff_id,
                 version_id,
@@ -79,8 +79,8 @@ def commit_contract_version(
         # 4. Update contracts master table
         cursor.execute("""
         UPDATE contracts
-        SET current_version = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
+        SET current_version = %s, updated_at = CURRENT_TIMESTAMP
+        WHERE id = %s
         """, (new_tag, contract_id))
 
         conn.commit()
@@ -133,7 +133,7 @@ def get_contract_version_history(contract_id: str) -> List[Dict[str, Any]]:
         cursor = conn.cursor()
         
         # Get active version tag
-        cursor.execute("SELECT current_version FROM contracts WHERE id = ?", (contract_id,))
+        cursor.execute("SELECT current_version FROM contracts WHERE id = %s", (contract_id,))
         contract = cursor.fetchone()
         if not contract:
             raise ValueError(f"Contract {contract_id} not found.")
@@ -143,7 +143,7 @@ def get_contract_version_history(contract_id: str) -> List[Dict[str, Any]]:
         cursor.execute("""
         SELECT version_id, contract_id, version_tag, author_name, commit_message, changelog_summary, created_at
         FROM contract_versions
-        WHERE contract_id = ?
+        WHERE contract_id = %s
         ORDER BY created_at DESC, version_tag DESC
         """, (contract_id,))
         version_rows = cursor.fetchall()
@@ -157,7 +157,7 @@ def get_contract_version_history(contract_id: str) -> List[Dict[str, Any]]:
             cursor.execute("""
             SELECT id, section_number, section_title, before_text, after_text, rationale
             FROM version_diffs
-            WHERE version_id = ?
+            WHERE version_id = %s
             """, (v["version_id"],))
             diff_rows = cursor.fetchall()
             computed_diffs = []
@@ -196,7 +196,7 @@ def rollback_contract_version(
         cursor.execute("""
         SELECT version_id, version_tag, full_content
         FROM contract_versions
-        WHERE version_id = ? AND contract_id = ?
+        WHERE version_id = %s AND contract_id = %s
         """, (target_version_id, contract_id))
         target_version = cursor.fetchone()
         
@@ -208,7 +208,7 @@ def rollback_contract_version(
         SELECT c.current_version, v.full_content
         FROM contracts c
         JOIN contract_versions v ON c.id = v.contract_id AND c.current_version = v.version_tag
-        WHERE c.id = ?
+        WHERE c.id = %s
         """, (contract_id,))
         active_version = cursor.fetchone()
 

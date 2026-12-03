@@ -69,7 +69,7 @@ def get_contract(contract_id: str):
         SELECT c.*, v.full_content, v.version_tag
         FROM contracts c
         JOIN contract_versions v ON c.id = v.contract_id AND c.current_version = v.version_tag
-        WHERE c.id = ?
+        WHERE c.id = %s
         """, (contract_id,))
         row = cursor.fetchone()
         
@@ -116,7 +116,7 @@ def analyze_contract(contract_id: str):
         SELECT c.*, v.full_content
         FROM contracts c
         JOIN contract_versions v ON c.id = v.contract_id AND c.current_version = v.version_tag
-        WHERE c.id = ?
+        WHERE c.id = %s
         """, (contract_id,))
         row = cursor.fetchone()
         
@@ -168,7 +168,7 @@ def ask_contract_question(contract_id: str, request: QARequest):
     """
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id FROM contracts WHERE id = ?", (contract_id,))
+        cursor.execute("SELECT id FROM contracts WHERE id = %s", (contract_id,))
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Contract not found")
 
@@ -252,7 +252,7 @@ def get_chat_sessions(contract_id: str):
                    COUNT(m.id) as message_count
             FROM chat_sessions s
             LEFT JOIN chat_messages m ON s.session_id = m.session_id
-            WHERE s.contract_id = ?
+            WHERE s.contract_id = %s
             GROUP BY s.session_id
             ORDER BY s.updated_at DESC
         """, (contract_id,))
@@ -276,15 +276,15 @@ def create_chat_session(contract_id: str, body: Optional[CreateSessionRequest] =
     title = body.title if (body and body.title) else "New Conversation"
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id FROM contracts WHERE id = ?", (contract_id,))
+        cursor.execute("SELECT id FROM contracts WHERE id = %s", (contract_id,))
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Contract not found")
         cursor.execute("""
             INSERT INTO chat_sessions (session_id, contract_id, title)
-            VALUES (?, ?, ?)
+            VALUES (%s, %s, %s)
         """, (session_id, contract_id, title))
         conn.commit()
-        cursor.execute("SELECT * FROM chat_sessions WHERE session_id = ?", (session_id,))
+        cursor.execute("SELECT * FROM chat_sessions WHERE session_id = %s", (session_id,))
         r = cursor.fetchone()
         return ChatSessionItem(
             session_id=r["session_id"],
@@ -305,7 +305,7 @@ def get_chat_session_detail(contract_id: str, session_id: str):
                    COUNT(m.id) as message_count
             FROM chat_sessions s
             LEFT JOIN chat_messages m ON s.session_id = m.session_id
-            WHERE s.session_id = ? AND s.contract_id = ?
+            WHERE s.session_id = %s AND s.contract_id = %s
             GROUP BY s.session_id
         """, (session_id, contract_id))
         s_row = cursor.fetchone()
@@ -314,7 +314,7 @@ def get_chat_session_detail(contract_id: str, session_id: str):
 
         cursor.execute("""
             SELECT * FROM chat_messages
-            WHERE session_id = ?
+            WHERE session_id = %s
             ORDER BY created_at ASC, id ASC
         """, (session_id,))
         m_rows = cursor.fetchall()
@@ -371,14 +371,14 @@ def post_chat_message(contract_id: str, session_id: str, request: QARequest):
     """
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT session_id, title FROM chat_sessions WHERE session_id = ? AND contract_id = ?", (session_id, contract_id))
+        cursor.execute("SELECT session_id, title FROM chat_sessions WHERE session_id = %s AND contract_id = %s", (session_id, contract_id))
         session_row = cursor.fetchone()
         
         # If session does not exist, create it automatically
         if not session_row:
             cursor.execute("""
                 INSERT INTO chat_sessions (session_id, contract_id, title)
-                VALUES (?, ?, ?)
+                VALUES (%s, %s, %s)
             """, (session_id, contract_id, "New Conversation"))
             session_title = "New Conversation"
         else:
@@ -391,7 +391,7 @@ def post_chat_message(contract_id: str, session_id: str, request: QARequest):
 
         cursor.execute("""
             INSERT INTO chat_messages (id, session_id, sender, text, query_type)
-            VALUES (?, ?, 'user', ?, ?)
+            VALUES (%s, %s, 'user', %s, %s)
         """, (user_msg_id, session_id, request.query, q_type_hint))
 
         # 2. Run LangGraph QA & Conflict Agent
@@ -413,7 +413,7 @@ def post_chat_message(contract_id: str, session_id: str, request: QARequest):
 
         cursor.execute("""
             INSERT INTO chat_messages (id, session_id, sender, text, query_type, citations_json, conflict_report_json)
-            VALUES (?, ?, 'agent', ?, ?, ?, ?)
+            VALUES (%s, %s, 'agent', %s, %s, %s, %s)
         """, (
             agent_msg_id,
             session_id,
@@ -429,8 +429,8 @@ def post_chat_message(contract_id: str, session_id: str, request: QARequest):
 
         cursor.execute("""
             UPDATE chat_sessions
-            SET title = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE session_id = ?
+            SET title = %s, updated_at = CURRENT_TIMESTAMP
+            WHERE session_id = %s
         """, (session_title, session_id))
 
         conn.commit()
@@ -464,8 +464,8 @@ def delete_chat_session(contract_id: str, session_id: str):
     """Deletes a chat session and all its associated messages."""
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
-        cursor.execute("DELETE FROM chat_sessions WHERE session_id = ? AND contract_id = ?", (session_id, contract_id))
+        cursor.execute("DELETE FROM chat_messages WHERE session_id = %s", (session_id,))
+        cursor.execute("DELETE FROM chat_sessions WHERE session_id = %s AND contract_id = %s", (session_id, contract_id))
         conn.commit()
         return {"status": "success", "deleted_session_id": session_id}
 
@@ -562,13 +562,13 @@ async def upload_contract(
         cursor = conn.cursor()
         cursor.execute("""
         INSERT INTO contracts (id, title, counterparty, contract_type, current_version, status, checklist_score, checklist_json, risk_flags_json, metadata_json)
-        VALUES (?, ?, ?, ?, 'v1.0', 'Pending Review', 'Pending Analysis', '[]', '[]', ?)
+        VALUES (%s, %s, %s, %s, 'v1.0', 'Pending Review', 'Pending Analysis', '[]', '[]', %s)
         """, (contract_id, doc_title, doc_counterparty, contract_type, json.dumps(metadata)))
 
         version_id = f"ver_init_{contract_id[:8]}_{uuid.uuid4().hex[:6]}"
         cursor.execute("""
         INSERT INTO contract_versions (version_id, contract_id, version_tag, author_name, commit_message, full_content, changelog_summary)
-        VALUES (?, ?, 'v1.0', 'Legal Intake / Uploader', 'Initial baseline contract ingestion', ?, 'Initial upload and registration of baseline v1.0 document.')
+        VALUES (%s, %s, 'v1.0', 'Legal Intake / Uploader', 'Initial baseline contract ingestion', %s, 'Initial upload and registration of baseline v1.0 document.')
         """, (version_id, contract_id, extracted_text))
         
         conn.commit()

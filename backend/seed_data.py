@@ -120,7 +120,7 @@ def seed_database():
             contract_id = item["id"]
             
             # Check if contract already exists
-            cursor.execute("SELECT id FROM contracts WHERE id = ?", (contract_id,))
+            cursor.execute("SELECT id FROM contracts WHERE id = %s", (contract_id,))
             exists = cursor.fetchone()
             
             metadata = {
@@ -135,14 +135,14 @@ def seed_database():
                 # Insert master contract
                 cursor.execute("""
                 INSERT INTO contracts (id, title, counterparty, contract_type, current_version, status, metadata_json)
-                VALUES (?, ?, ?, ?, 'v1.0', ?, ?)
+                VALUES (%s, %s, %s, %s, 'v1.0', %s, %s)
                 """, (contract_id, item["title"], item["counterparty"], item["contract_type"], item["status"], json.dumps(metadata)))
                 
                 # Create initial Git-style version v1.0
                 version_id = f"ver_init_{contract_id[:12]}_{uuid.uuid4().hex[:6]}"
                 cursor.execute("""
                 INSERT INTO contract_versions (version_id, contract_id, version_tag, author_name, commit_message, full_content, changelog_summary)
-                VALUES (?, ?, 'v1.0', 'Legal Operations', 'Initial executed version ingested into repository', ?, 'Initial baseline contract document on record.')
+                VALUES (%s, %s, 'v1.0', 'Legal Operations', 'Initial executed version ingested into repository', %s, 'Initial baseline contract document on record.')
                 """, (version_id, contract_id, content))
                 
                 print(f"✓ Seeded contract: {item['title']} (v1.0)")

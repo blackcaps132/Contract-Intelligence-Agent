@@ -1,5 +1,11 @@
-from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Annotated, List, Optional, Dict, Any
+from pydantic import BaseModel, BeforeValidator, Field
+
+StrDatetime = Annotated[
+    str,
+    BeforeValidator(lambda v: v.isoformat() if isinstance(v, datetime) else v),
+]
 
 class ChecklistItem(BaseModel):
     name: str = Field(..., description="Name of the checklist item (e.g. Explicit Budget Cap)")
@@ -46,8 +52,8 @@ class ContractListItem(BaseModel):
     current_version: str
     status: str = Field("Pending Review", description="Review status: 'Pending Review', 'Needs Changes', or 'Completed'")
     checklist_score: Optional[str] = None
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    created_at: Optional[StrDatetime] = None
+    updated_at: Optional[StrDatetime] = None
 
 class ContractDetailResponse(BaseModel):
     id: str
@@ -62,8 +68,8 @@ class ContractDetailResponse(BaseModel):
     metadata: ContractMetadata = ContractMetadata()
     executive_summary: Optional[str] = None
     content: str
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    created_at: Optional[StrDatetime] = None
+    updated_at: Optional[StrDatetime] = None
 
 # --- Phase 3: Q&A & Conflict Simulator Schemas ---
 class QARequest(BaseModel):
@@ -103,8 +109,8 @@ class ChatSessionItem(BaseModel):
     session_id: str
     contract_id: str
     title: str
-    created_at: str
-    updated_at: str
+    created_at: StrDatetime
+    updated_at: StrDatetime
     message_count: int = 0
 
 class CreateSessionRequest(BaseModel):
@@ -119,7 +125,7 @@ class StoredChatMessage(BaseModel):
     is_simulation: bool = False
     citations: List[Dict[str, Any]] = []
     conflict_report: Optional[Dict[str, Any]] = None
-    created_at: str
+    created_at: StrDatetime
 
 class ChatSessionDetailResponse(BaseModel):
     session: ChatSessionItem
@@ -168,7 +174,7 @@ class CommitResponse(BaseModel):
     commit_message: str
     changelog_summary: str
     diffs_count: int
-    created_at: str
+    created_at: StrDatetime
 
 class VersionDiffRecord(BaseModel):
     id: str
@@ -188,7 +194,7 @@ class VersionHistoryItem(BaseModel):
     author_name: str
     commit_message: str
     changelog_summary: str
-    created_at: str
+    created_at: StrDatetime
     is_current: bool = False
     diffs: List[VersionDiffRecord] = []
 
