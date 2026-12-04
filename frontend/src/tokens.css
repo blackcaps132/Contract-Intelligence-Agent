@@ -74,6 +74,6 @@
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 
   /* Layout */
-  --header-height: 56px;
+  --header-height: 68px;
   --max-width: 1200px;
 }
